@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Meme Deep Fryer</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background-color: #121212;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px;
+      margin: 0;
+    }
+    h1 {
+      color: #ff5722;
+      text-transform: uppercase;
+      letter-spacing: 2px;
+      margin-bottom: 15px;
+    }
+    .controls {
+      background: #1e1e1e;
+      padding: 20px;
+      border-radius: 10px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 15px;
+      width: 100%;
+      max-width: 700px;
+      margin-bottom: 20px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    }
+    .control-group {
+      display: flex;
+      flex-direction: column;
+    }
+    label {
+      font-size: 0.9rem;
+      margin-bottom: 5px;
+      color: #cccccc;
+    }
+    input[type="range"] {
+      accent-color: #ff5722;
+    }
+    .buttons {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+    button, .file-label {
+      background-color: #ff5722;
+      color: white;
+      border: none;
+      padding: 10px 18px;
+      font-size: 1rem;
+      font-weight: bold;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover, .file-label:hover {
+      background-color: #e64a19;
+    }
+    input[type="file"] {
+      display: none;
+    }
+    canvas {
+      max-width: 100%;
+      max-height: 65vh;
+      border: 2px solid #333;
+      border-radius: 8px;
+      background: #000;
+    }
+  </style>
+</head>
+<body>
+
+  <h1>🔥 Image Deep Fryer 🔥</h1>
+
+  <div class="buttons">
+    <label class="file-label">
+      Upload Image
+      <input type="file" id="upload" accept="image/*">
+    </label>
+    <button id="refryBtn">Re-Fry (Stack Effect)</button>
+    <button id="resetBtn">Reset</button>
+    <button id="downloadBtn">Download</button>
+  </div>
+
+  <div class="controls">
+    <div class="control-group">
+      <label for="saturation">Saturation: <span id="satVal">250</span>%</label>
+      <input type="range" id="saturation" min="100" max="600" value="250">
+    </div>
+    <div class="control-group">
+      <label for="contrast">Contrast: <span id="conVal">200</span>%</label>
+      <input type="range" id="contrast" min="100" max="500" value="200">
+    </div>
+    <div class="control-group">
+      <label for="sharpness">Sharpen / Edge Burn: <span id="sharpVal">2</span></label>
+      <input type="range" id="sharpness" min="0" max="5" step="0.5" value="2">
+    </div>
+    <div class="control-group">
+      <label for="noise">Grain / Noise: <span id="noiseVal">40</span></label>
+      <input type="range" id="noise" min="0" max="150" value="40">
+    </div>
+    <div class="control-group">
+      <label for="quality">JPEG Crunch (Lower = Worse): <span id="qualVal">0.15</span></label>
+      <input type="range" id="quality" min="0.01" max="1" step="0.01" value="0.15">
+    </div>
+  </div>
+
+  <canvas id="canvas"></canvas>
+
+  <script>
+    const upload = document.getElementById('upload');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+
+    const satInput = document.getElementById('saturation');
+    const conInput = document.getElementById('contrast');
+    const sharpInput = document.getElementById('sharpness');
+    const noiseInput = document.getElementById('noise');
+    const qualInput = document.getElementById('quality');
+
+    let originalImg = new Image();
+    let currentSource = new Image();
+
+    upload.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        originalImg.onload = () => {
+          currentSource.src = originalImg.src;
+          currentSource.onload = () => fryImage();
+        };
+        originalImg.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    [satInput, conInput, sharpInput, noiseInput, qualInput].forEach(input => {
+      input.addEventListener('input', () => {
+        document.getElementById('satVal').textContent = satInput.value;
+        document.getElementById('conVal').textContent = conInput.value;
+        document.getElementById('sharpVal').textContent = sharpInput.value;
+        document.getElementById('noiseVal').textContent = noiseInput.value;
+        document.getElementById('qualVal').textContent = qualInput.value;
+        if (currentSource.src) fryImage();
+      });
+    });
+
+    document.getElementById('refryBtn').addEventListener('click', () => {
+      if (!canvas.width) return;
+      currentSource.src = canvas.toDataURL('image/jpeg', parseFloat(qualInput.value));
+      currentSource.onload = () => fryImage();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', () => {
+      if (!originalImg.src) return;
+      currentSource.src = originalImg.src;
+      currentSource.onload = () => fryImage();
+    });
+
+    document.getElementById('downloadBtn').addEventListener('click', () => {
+      if (!canvas.width) return;
+      const link = document.createElement('a');
+      link.download = 'deep-fried-meme.jpg';
+      link.href = canvas.toDataURL('image/jpeg', parseFloat(qualInput.value));
+      link.click();
+    });
+
+    function fryImage() {
+      const w = currentSource.width;
+      const h = currentSource.height;
+      canvas.width = w;
+      canvas.height = h;
+
+      // 1. Apply CSS-style Canvas filters for Saturation & Contrast
+      ctx.filter = `saturate(${satInput.value}%) contrast(${conInput.value}%) brightness(110%)`;
+      ctx.drawImage(currentSource, 0, 0, w, h);
+      ctx.filter = 'none';
+
+      // 2. Apply Sharpening Convolution Matrix
+      const sharpAmount = parseFloat(sharpInput.value);
+      if (sharpAmount > 0) {
+        applySharpen(ctx, w, h, sharpAmount);
+      }
+
+      // 3. Apply Color Noise
+      const noiseAmount = parseInt(noiseInput.value);
+      if (noiseAmount > 0) {
+        applyNoise(ctx, w, h, noiseAmount);
+      }
+
+      // 4. Apply Low-Quality JPEG Artifacting
+      const quality = parseFloat(qualInput.value);
+      const compressedData = canvas.toDataURL('image/jpeg', quality);
+      const finalImg = new Image();
+      finalImg.onload = () => {
+        ctx.drawImage(finalImg, 0, 0, w, h);
+      };
+      finalImg.src = compressedData;
+    }
+
+    function applySharpen(ctx, w, h, mix) {
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      const copy = new Uint8ClampedArray(data);
+      const kernel = [0, -mix, 0, -mix, 1 + 4 * mix, -mix, 0, -mix, 0];
+
+      for (let y = 1; y < h - 1; y++) {
+        for (let x = 1; x < w - 1; x++) {
+          let r = 0, g = 0, b = 0;
+          for (let ky = -1; ky <= 1; ky++) {
+            for (let kx = -1; kx <= 1; kx++) {
+              const idx = ((y + ky) * w + (x + kx)) * 4;
+              const weight = kernel[(ky + 1) * 3 + (kx + 1)];
+              r += copy[idx] * weight;
+              g += copy[idx + 1] * weight;
+              b += copy[idx + 2] * weight;
+            }
+          }
+          const dstIdx = (y * w + x) * 4;
+          data[dstIdx] = r;
+          data[dstIdx + 1] = g;
+          data[dstIdx + 2] = b;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+
+    function applyNoise(ctx, w, h, amount) {
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const rand = (Math.random() - 0.5) * amount * 2;
+        data[i] += rand;
+        data[i + 1] += rand;
+        data[i + 2] += rand;
+      }
+      ctx.putImageData(imgData, 0, 0);
+    }
+  </script>
+</body>
+</html>
