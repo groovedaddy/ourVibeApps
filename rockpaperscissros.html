@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rock, Paper, Scissors</title>
+<style>
+* {
+box-sizing: border-box;
+margin: 0;
+padding: 0;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+background-color: #f4f6f9;
+color: #1e293b;
+display: flex;
+justify-content: center;
+align-items: center;
+min-height: 100vh;
+padding: 20px;
+}
+
+.app-container {
+background: #ffffff;
+padding: 2rem;
+border-radius: 16px;
+box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+max-width: 420px;
+width: 100%;
+text-align: center;
+}
+
+h1 {
+font-size: 1.6rem;
+margin-bottom: 1.5rem;
+color: #0f172a;
+}
+
+.scoreboard {
+display: flex;
+justify-content: space-around;
+background: #f8fafc;
+padding: 1rem;
+border-radius: 12px;
+margin-bottom: 1.5rem;
+border: 1px solid #e2e8f0;
+}
+
+.score-box {
+display: flex;
+flex-direction: column;
+}
+
+.score-label {
+font-size: 0.85rem;
+text-transform: uppercase;
+letter-spacing: 0.05em;
+color: #64748b;
+margin-bottom: 0.25rem;
+}
+
+.score-value {
+font-size: 1.75rem;
+font-weight: 700;
+color: #0f172a;
+}
+
+.choices {
+display: flex;
+justify-content: space-between;
+gap: 12px;
+margin-bottom: 1.5rem;
+}
+
+.choice-btn {
+flex: 1;
+padding: 1rem 0.5rem;
+font-size: 1.1rem;
+font-weight: 600;
+background: #ffffff;
+border: 2px solid #cbd5e1;
+border-radius: 12px;
+cursor: pointer;
+transition: all 0.15s ease;
+display: flex;
+flex-direction: column;
+align-items: center;
+gap: 6px;
+}
+
+.choice-btn span.emoji {
+font-size: 2rem;
+}
+
+.choice-btn:hover {
+border-color: #3b82f6;
+background: #eff6ff;
+transform: translateY(-2px);
+}
+
+.choice-btn:active {
+transform: translateY(0);
+}
+
+.result-area {
+min-height: 75px;
+display: flex;
+flex-direction: column;
+justify-content: center;
+align-items: center;
+margin-bottom: 1.5rem;
+}
+
+.result-text {
+font-size: 1.25rem;
+font-weight: 700;
+margin-bottom: 0.35rem;
+}
+
+.win { color: #16a34a; }
+.lose { color: #dc2626; }
+.draw { color: #ca8a04; }
+
+.matchup-text {
+font-size: 0.95rem;
+color: #475569;
+}
+
+.reset-btn {
+background: #e2e8f0;
+color: #334155;
+border: none;
+padding: 0.65rem 1.25rem;
+font-size: 0.9rem;
+font-weight: 600;
+border-radius: 8px;
+cursor: pointer;
+transition: background 0.15s ease;
+}
+
+.reset-btn:hover {
+background: #cbd5e1;
+}
+</style>
+</head>
+<body>
+
+<div class="app-container">
+<h1>Rock, Paper, Scissors</h1>
+
+<div class="scoreboard">
+<div class="score-box">
+<span class="score-label">You</span>
+<span class="score-value" id="player-score">0</span>
+</div>
+<div class="score-box">
+<span class="score-label">Ties</span>
+<span class="score-value" id="tie-score">0</span>
+</div>
+<div class="score-box">
+<span class="score-label">CPU</span>
+<span class="score-value" id="cpu-score">0</span>
+</div>
+</div>
+
+<div class="choices">
+<button class="choice-btn" onclick="play('rock')">
+<span class="emoji"></span>
+<span>Rock</span>
+</button>
+<button class="choice-btn" onclick="play('paper')">
+<span class="emoji"></span>
+<span>Paper</span>
+</button>
+<button class="choice-btn" onclick="play('scissors')">
+<span class="emoji"></span>
+<span>Scissors</span>
+</button>
+</div>
+
+<div class="result-area">
+<div class="result-text" id="result-text">Make your move!</div>
+<div class="matchup-text" id="matchup-text">First to outsmart the CPU wins the round.</div>
+</div>
+
+<button class="reset-btn" onclick="resetGame()">Reset Score</button>
+</div>
+
+<script>
+let playerScore = 0;
+let cpuScore = 0;
+let tieScore = 0;
+
+const emojis = {
+rock: '',
+paper: '',
+scissors: ''
+};
+
+function play(playerChoice) {
+const choices = ['rock', 'paper', 'scissors'];
+const cpuChoice = choices[Math.floor(Math.random() * choices.length)];
+
+const resultEl = document.getElementById('result-text');
+const matchupEl = document.getElementById('matchup-text');
+
+resultEl.className = 'result-text';
+
+if (playerChoice === cpuChoice) {
+tieScore++;
+resultEl.textContent = "It's a Tie!";
+resultEl.classList.add('draw');
+} else if (
+(playerChoice === 'rock' && cpuChoice === 'scissors') ||
+(playerChoice === 'paper' && cpuChoice === 'rock') ||
+(playerChoice === 'scissors' && cpuChoice === 'paper')
+) {
+playerScore++;
+resultEl.textContent = 'You Win!';
+resultEl.classList.add('win');
+} else {
+cpuScore++;
+resultEl.textContent = 'CPU Wins!';
+resultEl.classList.add('lose');
+}
+
+matchupEl.textContent = `You chose emojis[playerChoice]({playerChoice}) vs CPU emojis[cpuChoice]({cpuChoice})`;
+updateScores();
+}
+
+function updateScores() {
+document.getElementById('player-score').textContent = playerScore;
+document.getElementById('cpu-score').textContent = cpuScore;
+document.getElementById('tie-score').textContent = tieScore;
+}
+
+function resetGame() {
+playerScore = 0;
+cpuScore = 0;
+tieScore = 0;
+updateScores();
+
+const resultEl = document.getElementById('result-text');
+resultEl.className = 'result-text';
+resultEl.textContent = 'Make your move!';
+document.getElementById('matchup-text').textContent = 'First to outsmart the CPU wins the round.';
+}
+</script>
+
+</body>
+</html>

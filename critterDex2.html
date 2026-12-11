@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Critter Dex - Island Explorer</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body {
+            background-color: #1a2634;
+            color: #fff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            overflow: hidden;
+            user-select: none;
+        }
+        #game-wrapper {
+            position: relative;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.5);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 4px solid #2c3e50;
+        }
+        canvas {
+            display: block;
+            background-color: #2980b9; /* Ocean color */
+            cursor: crosshair;
+        }
+        #hud {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            right: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+        }
+        .hud-box {
+            background: rgba(20, 30, 40, 0.85);
+            padding: 8px 16px;
+            border-radius: 20px;
+            border: 2px solid #4ca1af;
+            font-weight: bold;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        button {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 15px;
+            transition: transform 0.1s, background 0.2s;
+        }
+        button:hover { background: #c0392b; transform: scale(1.05); }
+        button:active { transform: scale(0.95); }
+
+        #controls-hint {
+            margin-top: 12px;
+            color: #bdc3c7;
+            font-size: 14px;
+        }
+        span.key {
+            background: #34495e;
+            padding: 2px 6px;
+            border-radius: 4px;
+            color: #fff;
+            font-weight: bold;
+        }
+
+        /* Critter Dex Modal */
+        #dex-modal {
+            display: none;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 30, 0.92);
+            z-index: 10;
+            padding: 30px;
+            flex-direction: column;
+        }
+        #dex-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 2px solid #4ca1af;
+            padding-bottom: 15px;
+            margin-bottom: 20px;
+        }
+        #dex-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+        .dex-card {
+            background: #243442;
+            border: 2px solid #3b5368;
+            border-radius: 10px;
+            padding: 15px;
+            text-align: center;
+            transition: transform 0.2s;
+        }
+        .dex-card.caught {
+            border-color: #2ecc71;
+            background: #1e3b32;
+        }
+        .dex-emoji {
+            font-size: 40px;
+            margin-bottom: 8px;
+            filter: grayscale(100%) brightness(0.3);
+        }
+        .dex-card.caught .dex-emoji {
+            filter: none;
+        }
+        .dex-name { font-weight: bold; font-size: 16px; margin-bottom: 4px; }
+        .dex-type { font-size: 12px; color: #95a5a6; text-transform: uppercase; letter-spacing: 1px; }
+        .dex-count { font-size: 13px; color: #2ecc71; margin-top: 6px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <div id="game-wrapper">
+        <canvas id="gameCanvas" width="800" height="600"></canvas>
+        
+        <div id="hud">
+            <div class="hud-box">
+                <span>🔴 Orbs: Unlimited</span>
+                <span>|</span>
+                <span id="dex-progress">📖 Dex: 0 / 8</span>
+            </div>
+            <button id="toggle-dex-btn">Open Critter Dex [E]</button>
+        </div>
+
+        <div id="dex-modal">
+            <div id="dex-header">
+                <h2>📖 Critter Dex Encyclopedia</h2>
+                <button id="close-dex-btn">Close [E]</button>
+            </div>
+            <div id="dex-grid"></div>
+        </div>
+    </div>
+
+    <div id="controls-hint">
+        Move: <span class="key">W</span> <span class="key">A</span> <span class="key">S</span> <span class="key">D</span> or <span class="key">Arrows</span> &nbsp;|&nbsp; 
+        Throw Orb: <span class="key">Spacebar</span> or <span class="key">Click</span> &nbsp;|&nbsp; 
+        Toggle Dex: <span class="key">E</span>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// World Settings
+const WORLD_WIDTH = 2000;
+const WORLD_HEIGHT = 2000;
+
+// Critter Database
+const CRITTER_SPECIES = [
+    { id: 1, name: "Sproutle", emoji: "🐢", biome: "Grassland", speed: 1.2, catchRate: 0.85, color: "#2ecc71" },
+    { id: 2, name: "Buzbee", emoji: "🐝", biome: "Meadow", speed: 2.5, catchRate: 0.75, color: "#f1c40f" },
+    { id: 3, name: "Pebblin", emoji: "🦔", biome: "Forest", speed: 1.5, catchRate: 0.80, color: "#95a5a6" },
+    { id: 4, name: "Emberfox", emoji: "🦊", biome: "Highlands", speed: 2.8, catchRate: 0.60, color: "#e67e22" },
+    { id: 5, name: "Dewdrop", emoji: "🐸", biome: "Beach", speed: 2.0, catchRate: 0.75, color: "#3498db" },
+    { id: 6, name: "Glimmoth", emoji: "🦋", biome: "Meadow", speed: 2.2, catchRate: 0.70, color: "#9b59b6" },
+    { id: 7, name: "Craghorn", emoji: "🦏", biome: "Highlands", speed: 1.0, catchRate: 0.50, color: "#7f8c8d" },
+    { id: 8, name: "Mystidrake", emoji: "🐉", biome: "Rare", speed: 3.4, catchRate: 0.35, color: "#e74c3c" }
+];
+
+// Game State
+const caughtCounts = {};
+CRITTER_SPECIES.forEach(c => caughtCounts[c.id] = 0);
+
+const player = {
+    x: WORLD_WIDTH / 2,
+    y: WORLD_HEIGHT / 2,
+    radius: 18,
+    speed: 4,
+    dirX: 0,
+    dirY: 1,
+    throwCooldown: 0
+};
+
+const camera = { x: 0, y: 0 };
+const keys = {};
+let orbs = [];
+let critters = [];
+let scenery = [];
+let floatingTexts = [];
+let isDexOpen = false;
+
+// Generate Scenery (Trees, Bushes, Rocks)
+function initWorld() {
+    for (let i = 0; i < 160; i++) {
+        const pos = getRandomIslandPoint(180);
+        const types = ["🌲", "🌳", "🌿", "🪨", "🌻"];
+        const type = types[Math.floor(Math.random() * types.length)];
+        scenery.push({ x: pos.x, y: pos.y, emoji: type, size: 28 + Math.random() * 14 });
+    }
+    for (let i = 0; i < 25; i++) {
+        spawnCritter();
+    }
+}
+
+// Helper to get coordinates inside the island
+function getRandomIslandPoint(margin = 220) {
+    const cx = WORLD_WIDTH / 2;
+    const cy = WORLD_HEIGHT / 2;
+    const maxR = (WORLD_WIDTH / 2) - margin;
+    const angle = Math.random() * Math.PI * 2;
+    const r = Math.sqrt(Math.random()) * maxR;
+    return {
+        x: cx + Math.cos(angle) * r,
+        y: cy + Math.sin(angle) * r
+    };
+}
+
+function isInsideIsland(x, y, buffer = 140) {
+    const dx = x - WORLD_WIDTH / 2;
+    const dy = y - WORLD_HEIGHT / 2;
+    const dist = Math.hypot(dx, dy);
+    return dist < (WORLD_WIDTH / 2) - buffer;
+}
+
+function spawnCritter() {
+    const pos = getRandomIslandPoint(200);
+    // Weighted rarity
+    let species;
+    const roll = Math.random();
+    if (roll < 0.05) species = CRITTER_SPECIES[7]; // Mystidrake (Rare)
+    else if (roll < 0.25) species = CRITTER_SPECIES[Math.floor(Math.random() * 2) + 3];
+    else species = CRITTER_SPECIES[Math.floor(Math.random() * 5)];
+
+    critters.push({
+        species: species,
+        x: pos.x,
+        y: pos.y,
+        vx: 0,
+        vy: 0,
+        timer: 0,
+        captured: false,
+        captureAnim: 0
+    });
+}
+
+function addFloatingText(text, x, y, color = "#fff") {
+    floatingTexts.push({ text, x, y, color, life: 60 });
+}
+
+// Input Listeners
+window.addEventListener('keydown', e => {
+    keys[e.key.toLowerCase()] = true;
+    if (e.code === 'Space' && !isDexOpen) {
+        e.preventDefault();
+        throwOrb(player.x + player.dirX * 100, player.y + player.dirY * 100);
+    }
+    if (e.key.toLowerCase() === 'e') {
+        toggleDex();
+    }
+});
+
+window.addEventListener('keyup', e => {
+    keys[e.key.toLowerCase()] = false;
+});
+
+canvas.addEventListener('mousedown', e => {
+    if (isDexOpen) return;
+    const rect = canvas.getBoundingClientRect();
+    const clickX = e.clientX - rect.left + camera.x;
+    const clickY = e.clientY - rect.top + camera.y;
+    throwOrb(clickX, clickY);
+});
+
+function throwOrb(targetX, targetY) {
+    if (player.throwCooldown > 0) return;
+    const dx = targetX - player.x;
+    const dy = targetY - player.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    
+    player.dirX = dx / dist;
+    player.dirY = dy / dist;
+    player.throwCooldown = 20;
+
+    orbs.push({
+        x: player.x,
+        y: player.y,
+        vx: (dx / dist) * 9,
+        vy: (dy / dist) * 9,
+        life: 45,
+        state: 'flying', // 'flying' or 'capturing'
+        targetCritter: null,
+        shakeTimer: 0
+    });
+}
+
+// UI & Dex Modal
+const dexModal = document.getElementById('dex-modal');
+const dexGrid = document.getElementById('dex-grid');
+const dexProgress = document.getElementById('dex-progress');
+
+document.getElementById('toggle-dex-btn').addEventListener('click', toggleDex);
+document.getElementById('close-dex-btn').addEventListener('click', toggleDex);
+
+function toggleDex() {
+    isDexOpen = !isDexOpen;
+    dexModal.style.display = isDexOpen ? 'flex' : 'none';
+    if (isDexOpen) renderDex();
+}
+
+function updateHud() {
+    const uniqueCaught = Object.values(caughtCounts).filter(c => c > 0).length;
+    dexProgress.textContent = `📖 Dex: ${uniqueCaught} / ${CRITTER_SPECIES.length}`;
+}
+
+function renderDex() {
+    dexGrid.innerHTML = '';
+    CRITTER_SPECIES.forEach(c => {
+        const count = caughtCounts[c.id];
+        const isCaught = count > 0;
+        const card = document.createElement('div');
+        card.className = `dex-card ${isCaught ? 'caught' : ''}`;
+        card.innerHTML = `
+            <div class="dex-emoji">${c.emoji}</div>
+            <div class="dex-name">${isCaught ? c.name : '???'}</div>
+            <div class="dex-type">${isCaught ? c.biome : 'Unknown'}</div>
+            <div class="dex-count">${isCaught ? `Caught: ${count}` : 'Not Captured'}</div>
+        `;
+        dexGrid.appendChild(card);
+    });
+}
+
+// Main Game Loop
+function update() {
+    if (isDexOpen) return;
+
+    // Player Movement
+    let moveX = 0;
+    let moveY = 0;
+    if (keys['w'] || keys['arrowup']) moveY -= 1;
+    if (keys['s'] || keys['arrowdown']) moveY += 1;
+    if (keys['a'] || keys['arrowleft']) moveX -= 1;
+    if (keys['d'] || keys['arrowright']) moveX += 1;
+
+    if (moveX !== 0 || moveY !== 0) {
+        const len = Math.hypot(moveX, moveY);
+        moveX /= len;
+        moveY /= len;
+        player.dirX = moveX;
+        player.dirY = moveY;
+
+        const nextX = player.x + moveX * player.speed;
+        const nextY = player.y + moveY * player.speed;
+
+        if (isInsideIsland(nextX, nextY, 130)) {
+            player.x = nextX;
+            player.y = nextY;
+        }
+    }
+
+    if (player.throwCooldown > 0) player.throwCooldown--;
+
+    // Camera follow
+    camera.x = player.x - canvas.width / 2;
+    camera.y = player.y - canvas.height / 2;
+
+    // Update Critters
+    critters.forEach((c, index) => {
+        if (c.captured) return;
+
+        c.timer--;
+        const distToPlayer = Math.hypot(player.x - c.x, player.y - c.y);
+
+        // Flee if player gets too close
+        if (distToPlayer < 130) {
+            const angle = Math.atan2(c.y - player.y, c.x - player.x);
+            c.vx = Math.cos(angle) * c.species.speed * 1.3;
+            c.vy = Math.sin(angle) * c.species.speed * 1.3;
+        } else if (c.timer <= 0) {
+            // Wander randomly
+            c.timer = 60 + Math.random() * 120;
+            if (Math.random() < 0.6) {
+                const angle = Math.random() * Math.PI * 2;
+                c.vx = Math.cos(angle) * c.species.speed * 0.6;
+                c.vy = Math.sin(angle) * c.species.speed * 0.6;
+            } else {
+                c.vx = 0;
+                c.vy = 0;
+            }
+        }
+
+        const nextX = c.x + c.vx;
+        const nextY = c.y + c.vy;
+        if (isInsideIsland(nextX, nextY, 160)) {
+            c.x = nextX;
+            c.y = nextY;
+        } else {
+            c.vx *= -1;
+            c.vy *= -1;
+        }
+    });
+
+    // Update Capture Orbs
+    for (let i = orbs.length - 1; i >= 0; i--) {
+        const orb = orbs[i];
+
+        if (orb.state === 'flying') {
+            orb.x += orb.vx;
+            orb.y += orb.vy;
+            orb.life--;
+
+            // Check collision with critters
+            for (let j = 0; j < critters.length; j++) {
+                const c = critters[j];
+                if (!c.captured && Math.hypot(orb.x - c.x, orb.y - c.y) < 28) {
+                    orb.state = 'capturing';
+                    orb.targetCritter = c;
+                    orb.shakeTimer = 60;
+                    c.captured = true;
+                    break;
+                }
+            }
+
+            if (orb.life <= 0 && orb.state === 'flying') {
+                orbs.splice(i, 1);
+            }
+        } else if (orb.state === 'capturing') {
+            orb.shakeTimer--;
+            if (orb.shakeTimer <= 0) {
+                const c = orb.targetCritter;
+                if (Math.random() <= c.species.catchRate) {
+                    // Success!
+                    const isNew = caughtCounts[c.species.id] === 0;
+                    caughtCounts[c.species.id]++;
+                    updateHud();
+                    addFloatingText(
+                        isNew ? `NEW! Caught ${c.species.name}!` : `Caught ${c.species.name}!`,
+                        orb.x, orb.y - 20,
+                        isNew ? "#f1c40f" : "#2ecc71"
+                    );
+                    critters = critters.filter(item => item !== c);
+                    setTimeout(spawnCritter, 2000);
+                } else {
+                    // Broke free!
+                    c.captured = false;
+                    addFloatingText("Broke free!", orb.x, orb.y - 20, "#e74c3c");
+                }
+                orbs.splice(i, 1);
+            }
+        }
+    }
+
+    // Update Floating Texts
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        floatingTexts[i].y -= 0.8;
+        floatingTexts[i].life--;
+        if (floatingTexts[i].life <= 0) floatingTexts.splice(i, 1);
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.save();
+    ctx.translate(-camera.x, -camera.y);
+
+    // Draw Ocean Ripples
+    ctx.fillStyle = "#2980b9";
+    ctx.fillRect(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
+
+    const cx = WORLD_WIDTH / 2;
+    const cy = WORLD_HEIGHT / 2;
+
+    // Shallow Water Ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, 920, 0, Math.PI * 2);
+    ctx.fillStyle = "#3498db";
+    ctx.fill();
+
+    // Sand Beach
+    ctx.beginPath();
+    ctx.arc(cx, cy, 860, 0, Math.PI * 2);
+    ctx.fillStyle = "#f3d299";
+    ctx.fill();
+
+    // Main Grass Island
+    ctx.beginPath();
+    ctx.arc(cx, cy, 780, 0, Math.PI * 2);
+    ctx.fillStyle = "#58b368";
+    ctx.fill();
+
+    // Inner Highland Patch
+    ctx.beginPath();
+    ctx.arc(cx, cy, 350, 0, Math.PI * 2);
+    ctx.fillStyle = "#489c57";
+    ctx.fill();
+
+    // Draw Scenery
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    scenery.forEach(s => {
+        ctx.font = `${s.size}px Arial`;
+        ctx.fillText(s.emoji, s.x, s.y);
+    });
+
+    // Draw Critters
+    critters.forEach(c => {
+        if (c.captured) return;
+        // Shadow
+        ctx.beginPath();
+        ctx.ellipse(c.x, c.y + 14, 14, 6, 0, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(0,0,0,0.25)";
+        ctx.fill();
+
+        // Bounce animation
+        const bounce = Math.abs(Math.sin(Date.now() / 150 + c.x)) * 5;
+        ctx.font = "32px Arial";
+        ctx.fillText(c.species.emoji, c.x, c.y - bounce);
+    });
+
+    // Draw Player
+    ctx.beginPath();
+    ctx.ellipse(player.x, player.y + 16, 14, 6, 0, 0, Math.PI * 2);
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.fill();
+
+    ctx.font = "34px Arial";
+    ctx.fillText(" explorer_avatar ", player.x, player.y);
+    // Draw Explorer Character
+    ctx.beginPath();
+    ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+    ctx.fillStyle = "#e74c3c";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#fff";
+    ctx.stroke();
+
+    // Direction Indicator
+    ctx.beginPath();
+    ctx.arc(player.x + player.dirX * 22, player.y + player.dirY * 22, 4, 0, Math.PI * 2);
+    ctx.fillStyle = "#f1c40f";
+    ctx.fill();
+
+    // Draw Capture Orbs
+    orbs.forEach(orb => {
+        let drawX = orb.x;
+        if (orb.state === 'capturing') {
+            drawX += Math.sin(orb.shakeTimer * 0.8) * 5;
+        }
+
+        // Top half (Red)
+        ctx.beginPath();
+        ctx.arc(drawX, orb.y, 10, Math.PI, 0);
+        ctx.fillStyle = "#e74c3c";
+        ctx.fill();
+
+        // Bottom half (White)
+        ctx.beginPath();
+        ctx.arc(drawX, orb.y, 10, 0, Math.PI);
+        ctx.fillStyle = "#ecf0f1";
+        ctx.fill();
+
+        // Center Line & Button
+        ctx.beginPath();
+        ctx.moveTo(drawX - 10, orb.y);
+        ctx.lineTo(drawX + 10, orb.y);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#2c3e50";
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.arc(drawX, orb.y, 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = orb.state === 'capturing' ? "#f1c40f" : "#fff";
+        ctx.fill();
+        ctx.stroke();
+    });
+
+    // Draw Floating Texts
+    floatingTexts.forEach(ft => {
+        ctx.font = "bold 16px Segoe UI";
+        ctx.fillStyle = ft.color;
+        ctx.strokeStyle = "#000";
+        ctx.lineWidth = 3;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillText(ft.text, ft.x, ft.y);
+    });
+
+    ctx.restore();
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+initWorld();
+updateHud();
+loop();
+</script>
+</body>
+</html>

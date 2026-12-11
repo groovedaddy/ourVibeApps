@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Homework Tracker</title>
+  <style>
+    :root {
+      --primary: #4f46e5;
+      --primary-hover: #4338ca;
+      --bg: #f3f4f6;
+      --card: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --border: #e5e7eb;
+      --danger: #ef4444;
+      --success: #10b981;
+    }
+    * {
+      box-sizing: border-box;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      margin: 0;
+      padding: 2rem 1rem;
+      display: flex;
+      justify-content: center;
+    }
+    .container {
+      width: 100%;
+      max-width: 650px;
+      background: var(--card);
+      padding: 2rem;
+      border-radius: 12px;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+    }
+    h1 {
+      margin-top: 0;
+      font-size: 1.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .stats {
+      font-size: 0.9rem;
+      font-weight: normal;
+      color: var(--muted);
+    }
+    form {
+      display: grid;
+      grid-template-columns: 1fr 2fr 1.2fr auto;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+    }
+    @media (max-width: 600px) {
+      form { grid-template-columns: 1fr; }
+    }
+    input, select, button {
+      padding: 0.65rem 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    input:focus, select:focus {
+      outline: 2px solid var(--primary);
+      border-color: transparent;
+    }
+    button.add-btn {
+      background-color: var(--primary);
+      color: white;
+      border: none;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button.add-btn:hover { background-color: var(--primary-hover); }
+    .filters {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 0.75rem;
+    }
+    .filter-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-weight: 600;
+      cursor: pointer;
+      padding: 0.4rem 0.8rem;
+      border-radius: 6px;
+    }
+    .filter-btn.active {
+      background: #eef2ff;
+      color: var(--primary);
+    }
+    ul { list-style: none; padding: 0; margin: 0; }
+    li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.85rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 0.6rem;
+      transition: opacity 0.2s;
+    }
+    li.completed {
+      opacity: 0.6;
+      background-color: #f9fafb;
+    }
+    li.completed .task-title { text-decoration: line-through; }
+    .task-left {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .task-left input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      accent-color: var(--success);
+    }
+    .badge {
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      background: #e0e7ff;
+      color: var(--primary);
+      text-transform: uppercase;
+    }
+    .task-details { display: flex; flex-direction: column; gap: 0.2rem; }
+    .task-title { font-weight: 600; }
+    .task-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .overdue { color: var(--danger); font-weight: 600; }
+    .delete-btn {
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      font-size: 1.1rem;
+      cursor: pointer;
+      padding: 0.25rem 0.5rem;
+      border-radius: 4px;
+    }
+    .delete-btn:hover { color: var(--danger); background: #fee2e2; }
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 2rem 0;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>
+      Homework Tracker
+      <span class="stats" id="stats">0 pending</span>
+    </h1>
+
+    <form id="homework-form">
+      <input type="text" id="subject" placeholder="Subject (e.g. Math)" required />
+      <input type="text" id="task" placeholder="Assignment details..." required />
+      <input type="date" id="due-date" required />
+      <button type="submit" class="add-btn">Add</button>
+    </form>
+
+    <div class="filters">
+      <button class="filter-btn active" data-filter="all">All</button>
+      <button class="filter-btn" data-filter="pending">Pending</button>
+      <button class="filter-btn" data-filter="completed">Completed</button>
+    </div>
+
+    <ul id="homework-list"></ul>
+  </div>
+
+  <script>
+    const form = document.getElementById("homework-form");
+    const list = document.getElementById("homework-list");
+    const stats = document.getElementById("stats");
+    const filterBtns = document.querySelectorAll(".filter-btn");
+
+    let assignments = JSON.parse(localStorage.getItem("homeworkData")) || [];
+    let currentFilter = "all";
+
+    function saveAndRender() {
+      localStorage.setItem("homeworkData", JSON.stringify(assignments));
+      render();
+    }
+
+    function isOverdue(dateStr, completed) {
+      if (completed) return false;
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const due = new Date(dateStr + "T00:00:00");
+      return due < today;
+    }
+
+    function render() {
+      list.innerHTML = "";
+      const pendingCount = assignments.filter(a => !a.completed).length;
+      stats.textContent = `${pendingCount} pending`;
+
+      const sorted = [...assignments].sort(
+        (a, b) => new Date(a.dueDate) - new Date(b.dueDate)
+      );
+
+      const filtered = sorted.filter(item => {
+        if (currentFilter === "pending") return !item.completed;
+        if (currentFilter === "completed") return item.completed;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        list.innerHTML = `<div class="empty-state">No assignments to show here!</div>`;
+        return;
+      }
+
+      filtered.forEach(item => {
+        const li = document.createElement("li");
+        if (item.completed) li.classList.add("completed");
+        const overdue = isOverdue(item.dueDate, item.completed);
+
+        li.innerHTML = `
+          <div class="task-left">
+            <input type="checkbox" ${item.completed ? "checked" : ""}
+              onchange="toggleComplete('${item.id}')" />
+            <div class="task-details">
+              <span class="task-title">${escapeHTML(item.task)}</span>
+              <div class="task-meta">
+                <span class="badge">${escapeHTML(item.subject)}</span>
+                <span class="${overdue ? "overdue" : ""}">
+                  Due: ${item.dueDate} ${overdue ? "(Overdue)" : ""}
+                </span>
+              </div>
+            </div>
+          </div>
+          <button class="delete-btn" title="Delete"
+            onclick="deleteItem('${item.id}')">&times;</button>
+        `;
+        list.appendChild(li);
+      });
+    }
+
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const subject = document.getElementById("subject").value.trim();
+      const task = document.getElementById("task").value.trim();
+      const dueDate = document.getElementById("due-date").value;
+      if (!subject || !task || !dueDate) return;
+
+      assignments.push({
+        id: Date.now().toString(),
+        subject,
+        task,
+        dueDate,
+        completed: false
+      });
+
+      form.reset();
+      saveAndRender();
+    });
+
+    window.toggleComplete = function(id) {
+      assignments = assignments.map(item =>
+        item.id === id ? { ...item, completed: !item.completed } : item
+      );
+      saveAndRender();
+    };
+
+    window.deleteItem = function(id) {
+      assignments = assignments.filter(item => item.id !== id);
+      saveAndRender();
+    };
+
+    filterBtns.forEach(btn => {
+      btn.addEventListener("click", () => {
+        filterBtns.forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.filter;
+        render();
+      });
+    });
+
+    function escapeHTML(str) {
+      const div = document.createElement("div");
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    render();
+  </script>
+</body>
+</html>
